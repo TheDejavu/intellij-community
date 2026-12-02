@@ -2,14 +2,12 @@
 package com.intellij.internal.statistic.updater
 
 import com.intellij.ide.ApplicationActivity
-import com.intellij.ide.StatisticsNotificationManager
 import com.intellij.internal.statistic.eventLog.StatisticsEventLogProviderUtil.getEventLogProviders
 import com.intellij.internal.statistic.eventLog.StatisticsEventLogProvidersHolder
 import com.intellij.internal.statistic.eventLog.StatisticsEventLoggerProvider
 import com.intellij.internal.statistic.eventLog.uploader.EventLogExternalUploader
 import com.intellij.internal.statistic.eventLog.validator.IntellijSensitiveDataValidator
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.components.ComponentManagerEx
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.serviceAsync
 import com.intellij.openapi.extensions.ExtensionNotApplicableException
@@ -63,13 +61,6 @@ internal class StatisticsJobsScheduler : ApplicationActivity {
 
       delay(5.seconds)
 
-      launch {
-        delay(5.seconds)
-
-        (ApplicationManager.getApplication() as ComponentManagerEx)
-          .getServiceAsyncIfDefined(StatisticsNotificationManager::class.java)
-          ?.showNotificationIfNeeded()
-      }
       launch {
         checkPreviousExternalUploadResult()
       }

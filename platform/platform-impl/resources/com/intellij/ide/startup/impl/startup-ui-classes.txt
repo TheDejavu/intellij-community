@@ -4092,7 +4092,6 @@ com.intellij.openapi.util.Conditions
 com.github.benmanes.caffeine.cache.BaseMpscLinkedArrayQueueConsumerFields
 kotlin.jvm.internal.PropertyReference2
 com.github.benmanes.caffeine.cache.BaseMpscLinkedArrayQueuePad2
-com.intellij.platform.feedback.impl.track.EditorInputEventTracker
 sun.security.ssl.EphemeralKeyManager
 com.github.benmanes.caffeine.cache.BaseMpscLinkedArrayQueueProducerFields
 com.github.benmanes.caffeine.cache.BaseMpscLinkedArrayQueuePad1

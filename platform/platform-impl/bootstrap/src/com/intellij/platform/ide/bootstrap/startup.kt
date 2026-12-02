@@ -11,7 +11,6 @@ import com.intellij.ide.BootstrapBundle
 import com.intellij.ide.CliResult
 import com.intellij.ide.IdeBundle
 import com.intellij.ide.bootstrap.InitAppContext
-import com.intellij.ide.gdpr.ConsentOptions
 import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.ide.startup.StartupActionScriptManager
 import com.intellij.idea.AppExitCodes
@@ -268,10 +267,6 @@ fun startApplication(
         return@launch
       }
       if (migrationRedirect.redirect.await() != null) {
-        return@launch
-      }
-      appInfoDeferred.await()
-      if (ConsentOptions.needToShowUsageStatsConsent()) {
         return@launch
       }
       lockSystemDirsJob.join()

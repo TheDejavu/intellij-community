@@ -1,9 +1,7 @@
 // Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package com.intellij.platform.ide.bootstrap
 
-import com.intellij.ide.gdpr.ConsentOptions
 import com.intellij.ide.gdpr.EndUserAgreement
-import com.intellij.ide.gdpr.showDataSharingAgreement
 import com.intellij.ide.gdpr.showEndUserAndDataSharingAgreements
 import com.intellij.idea.AppMode
 import com.intellij.openapi.application.ex.ApplicationInfoEx
@@ -51,7 +49,6 @@ internal sealed interface EndUserAgreementStatus {
 
 internal suspend fun prepareShowEuaIfNeededTask(
   documentStatus: EndUserAgreementStatus,
-  appInfoDeferred: Deferred<ApplicationInfoEx>,
   asyncScope: CoroutineScope,
 ): (suspend () -> Boolean)? {
   val updateCached = asyncScope.launch(CoroutineName("eua cache updating") + Dispatchers.IO) {
@@ -76,15 +73,5 @@ internal suspend fun prepareShowEuaIfNeededTask(
     }
   }
 
-  // ConsentOptions uses ApplicationInfo inside, so we need to load it first
-  appInfoDeferred.await()
-  if (ConsentOptions.needToShowUsageStatsConsent()) {
-    return {
-      prepareAndExecuteInEdt {
-        showDataSharingAgreement()
-      }
-      false
-    }
-  }
   return null
 }

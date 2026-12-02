@@ -102,6 +102,7 @@ fun shouldCollectFeedbackResults(): Boolean {
 }
 
 fun showOnboardingFeedbackNotification(project: Project?, onboardingFeedbackData: OnboardingFeedbackData) {
+  if (!Registry.`is`("platform.feedback", false)) return
   onboardingFeedbackData.feedbackHasBeenProposed()
   StatisticBase.logOnboardingFeedbackNotification(getFeedbackEntryPlace(project))
   val notification = iftNotificationGroup.createNotification(LearnBundle.message("onboarding.feedback.notification.title"),

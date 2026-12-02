@@ -71,12 +71,7 @@ fun showEndUserAndDataSharingAgreements(agreement: EndUserAgreement.Document) {
         isEnabled = false,
         action = { dialogWrapper ->
           EndUserAgreement.setAccepted(agreement)
-          if (ConsentOptions.needToShowUsageStatsConsent()) {
-            configureDataSharing(bundle)
-          }
-          else {
-            dialogWrapper.close(DialogWrapper.OK_EXIT_CODE)
-          }
+          dialogWrapper.close(DialogWrapper.OK_EXIT_CODE)
         }
       )
     }
