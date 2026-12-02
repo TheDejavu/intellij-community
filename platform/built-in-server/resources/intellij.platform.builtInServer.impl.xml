@@ -63,7 +63,6 @@
     <httpRequestHandler implementation="org.jetbrains.ide.AboutHttpService"/>
     <httpRequestHandler implementation="org.jetbrains.ide.StartUpMeasurementService"/>
     <httpRequestHandler implementation="org.jetbrains.ide.InstallPluginService"/>
-    <httpRequestHandler implementation="org.jetbrains.ide.UploadLogsService"/>
 
     <applicationActivity implementation="org.jetbrains.ide.ToolboxRestLauncher"/>
     <httpRequestHandler implementation="org.jetbrains.ide.ToolboxRestService"/>

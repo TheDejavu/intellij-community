@@ -25,7 +25,7 @@ class OnDemandFeedbackResolver(private val cs: CoroutineScope) {
     }
 
     private fun canShowFeedbackNotification(): Boolean {
-      return DontShowAgainFeedbackService.checkIsAllowedToShowFeedback() && Registry.`is`("platform.feedback", true)
+      return DontShowAgainFeedbackService.checkIsAllowedToShowFeedback() && Registry.`is`("platform.feedback", false)
     }
   }
 

@@ -40,7 +40,7 @@ class IdleFeedbackResolver(private val cs: CoroutineScope) {
 
   internal fun showFeedbackNotification(project: Project?) {
     if (!DontShowAgainFeedbackService.checkIsAllowedToShowFeedback() ||
-        !Registry.`is`("platform.feedback", true) ||
+        !Registry.`is`("platform.feedback", false) ||
         project == null) {
       return
     }
