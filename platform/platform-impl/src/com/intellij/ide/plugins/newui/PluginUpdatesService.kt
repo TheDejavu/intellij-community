@@ -12,6 +12,7 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.diagnostic.rethrowControlFlowException
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.progress.runBlockingMaybeCancellable
+import com.intellij.openapi.updateSettings.impl.UpdateSettings
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -146,7 +147,7 @@ class PluginUpdatesService(val coroutineScope: CoroutineScope) {
     val currentSnapshot = getLastUpdates()
     if (currentSnapshot != null) {
       callback.accept(currentSnapshot)
-    } else {
+    } else if (UpdateSettings.getInstance().isPluginsCheckNeeded) {
       recalculateUpdates()
     }
 

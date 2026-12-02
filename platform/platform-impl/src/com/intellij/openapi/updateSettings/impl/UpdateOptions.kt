@@ -14,13 +14,13 @@ class UpdateOptions : BaseState() {
   val ignoredBuildNumbers: MutableList<String> by list()
 
   @get:OptionTag("CHECK_NEEDED")
-  var isCheckNeeded: Boolean by property(true)
+  var isCheckNeeded: Boolean by property(false)
 
   @get:OptionTag("PLUGINS_AUTO_UPDATE")
   var isPluginsAutoUpdateEnabled: Boolean by property(false)
 
   @get:OptionTag("PLUGINS_CHECK_NEEDED")
-  var isPluginsCheckNeeded: Boolean by property(true)
+  var isPluginsCheckNeeded: Boolean by property(false)
 
   @get:OptionTag("SHOW_WHATS_NEW_EDITOR")
   var isShowWhatsNewEditor: Boolean by property(true)

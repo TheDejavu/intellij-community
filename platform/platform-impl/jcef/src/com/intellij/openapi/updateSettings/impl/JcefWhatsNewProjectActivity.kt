@@ -27,8 +27,8 @@ internal class JcefWhatsNewProjectActivity : ProjectActivity {
     if (
       url != null &&
       WhatsNewUtil.isWhatsNewEnabled() &&
-      UpdateCheckerService.shouldShowWhatsNew(appInfo.build, appInfo.isMajorEAP) &&
-      UpdateSettings.getInstance().isShowWhatsNewEditor
+      UpdateSettings.getInstance().let { it.isShowWhatsNewEditor && it.isCheckNeeded } &&
+      UpdateCheckerService.shouldShowWhatsNew(appInfo.build, appInfo.isMajorEAP)
     ) {
       withContext(Dispatchers.EDT) {
         WhatsNewAction.openWhatsNewPage(project, url.toExternalForm())
