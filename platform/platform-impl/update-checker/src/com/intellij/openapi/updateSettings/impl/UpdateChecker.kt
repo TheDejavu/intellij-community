@@ -251,11 +251,12 @@ object UpdateChecker {
   fun getPlatformUpdates(
     settings: UpdateSettings = UpdateSettings.getInstance(),
     indicator: ProgressIndicator? = null,
+    userInitiated: Boolean = false,
   ): PlatformUpdates {
     try {
       indicator?.text = IdeBundle.message("updates.checking.platform")
       val productData = loadProductData(indicator)
-      if (productData == null || !settings.isCheckNeeded || ExternalUpdateManager.ACTUAL != null) {
+      if (productData == null || !(userInitiated || settings.isCheckNeeded) || ExternalUpdateManager.ACTUAL != null) {
         return PlatformUpdates.Empty
       }
       else {
@@ -743,7 +744,7 @@ private suspend fun doUpdateAndShowResult(
 ): (suspend () -> Unit)? {
   val updateSettings = customSettings ?: UpdateSettings.getInstance()
 
-  val platformUpdates = UpdateChecker.getPlatformUpdates(updateSettings, indicator)
+  val platformUpdates = UpdateChecker.getPlatformUpdates(updateSettings, indicator, userInitiated)
   if (platformUpdates is PlatformUpdates.ConnectionError) {
     if (userInitiated) {
       val err = platformUpdates.error

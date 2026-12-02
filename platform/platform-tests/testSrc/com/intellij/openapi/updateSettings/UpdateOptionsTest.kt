@@ -10,9 +10,10 @@ import com.intellij.testFramework.fixtures.BareTestFixtureTestCase
 import org.junit.Test
 
 class UpdateOptionsTest : BareTestFixtureTestCase() {
-  @Test fun `auto check is enabled`() {
-    // it is an important default value (true), so ensure that it is not inadvertently modified
-    assertThat(UpdateSettings().isCheckNeeded).isTrue
+  @Test fun `auto check is disabled`() {
+    // automatic update checks are opt-in in this fork, so ensure that the defaults are not inadvertently modified
+    assertThat(UpdateSettings().isCheckNeeded).isFalse
+    assertThat(UpdateSettings().isPluginsCheckNeeded).isFalse
   }
 
   @Test fun deserialization() {
