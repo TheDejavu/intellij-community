@@ -26,14 +26,17 @@ import com.intellij.openapi.components.SettingsCategory
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import com.intellij.openapi.components.serviceAsync
+import com.intellij.diagnostic.rethrowControlFlowException
 import com.intellij.openapi.diagnostic.getOrLogException
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.diagnostic.trace
 import com.intellij.openapi.options.advanced.AdvancedSettings
 import com.intellij.openapi.progress.runBlockingMaybeCancellable
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectCloseListener
 import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.project.UnindexedFilesScannerExecutor
 import com.intellij.openapi.project.ex.ProjectManagerEx
 import com.intellij.openapi.project.impl.createIdeFrame
 import com.intellij.openapi.util.ModificationTracker
@@ -69,6 +72,9 @@ import com.intellij.util.text.nullize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -96,7 +102,9 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.name
 import kotlin.io.path.relativeTo
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private val LOG = logger<RecentProjectsManager>()
 
@@ -107,7 +115,7 @@ private val LOG = logger<RecentProjectsManager>()
 @State(name = "RecentProjectsManager",
        category = SettingsCategory.SYSTEM,
        storages = [Storage(value = "recentProjects.xml", roamingType = RoamingType.DISABLED)])
-open class RecentProjectsManagerBase(coroutineScope: CoroutineScope) :
+open class RecentProjectsManagerBase(private val coroutineScope: CoroutineScope) :
   RecentProjectsManager, PersistentStateComponent<RecentProjectManagerState>, ModificationTracker {
   companion object {
     const val MAX_PROJECTS_IN_MAIN_MENU: Int = 6
@@ -127,6 +135,13 @@ open class RecentProjectsManagerBase(coroutineScope: CoroutineScope) :
   private val nameCache: MutableMap<String, String> = Collections.synchronizedMap(HashMap())
 
   private val disableUpdatingRecentInfo = AtomicBoolean()
+
+  /** Paths that the sequential reopen has not opened yet. Guarded by [stateLock]. They stay `opened`, so the next start reopens them. */
+  private val pendingReopenPaths = HashSet<String>()
+
+  @VisibleForTesting
+  @Volatile
+  internal var reopenSequenceJob: Job? = null
   private val systemDockMenuUpdater = RecentProjectsSystemDockMenuUpdater(coroutineScope)
 
   private val nameResolveRequests = MutableSharedFlow<Unit>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -341,8 +356,8 @@ open class RecentProjectsManagerBase(coroutineScope: CoroutineScope) :
 
     val openProjects = ProjectManagerEx.getOpenProjects()
     synchronized(stateLock) {
-      for (info in state.additionalInfo.values) {
-        info.opened = false
+      for ((path, info) in state.additionalInfo) {
+        info.opened = path in pendingReopenPaths
       }
 
       for (project in openProjects) {
@@ -702,6 +717,16 @@ open class RecentProjectsManagerBase(coroutineScope: CoroutineScope) :
       return false
     }
 
+    val sequentialTimeout = Registry.intValue("ide.reopen.projects.sequential.timeout.seconds", 0)
+    if (sequentialTimeout > 0 && openPaths.size > 1) {
+      // like `openMultiple`, skip a path that is not a project
+      val valid = openPaths.filter { runCatching { ProjectUtil.isValidProjectPath(Path.of(it.key)) }.getOrLogException(LOG) == true }
+      if (valid.size > 1) {
+        FUSProjectHotStartUpMeasurer.reportReopeningProjects(valid.map { Path.of(it.key) })
+        return reopenSequentially(valid, sequentialTimeout.seconds)
+      }
+    }
+
     disableUpdatingRecentInfo.set(true)
     try {
       if (openPaths.size == 1 || isOpenProjectsOneByOneRequired()) {
@@ -743,20 +768,7 @@ open class RecentProjectsManagerBase(coroutineScope: CoroutineScope) :
   ): Boolean {
     LOG.trace { "openOneByOne: openPaths=$openPaths index=$index someProjectWasOpened=$someProjectWasOpened" }
 
-    val (key, value) = openPaths.get(index)
-    val projectFile = Path.of(key)
-    try {
-      EelInitialization.runEelInitialization(projectFile.getEelDescriptor())
-    } catch (e : EelUnavailableException) {
-      LOG.error(e)
-    }
-    val project = openProject(projectFile = projectFile, options = OpenProjectTask {
-      forceOpenInNewFrame = true
-      showWelcomeScreen = false
-      projectWorkspaceId = value.projectWorkspaceId
-      projectFrameTypeId = value.projectFrameTypeId
-      implOptions = OpenProjectImplOptions(recentProjectMetaInfo = value, frameInfo = value.frame)
-    })
+    val project = openRecentProject(openPaths.get(index))
     val nextIndex = index + 1
     if (nextIndex == openPaths.size) {
       project?.let { fireLastProjectsReopenedEvent(it) }
@@ -765,6 +777,110 @@ open class RecentProjectsManagerBase(coroutineScope: CoroutineScope) :
     else {
       return openOneByOne(openPaths = openPaths, index = index + 1, someProjectWasOpened = someProjectWasOpened || project != null)
     }
+  }
+
+  private suspend fun openRecentProject(entry: Entry<String, RecentProjectMetaInfo>): Project? {
+    val (key, value) = entry
+    val projectFile = Path.of(key)
+    try {
+      EelInitialization.runEelInitialization(projectFile.getEelDescriptor())
+    } catch (e : EelUnavailableException) {
+      LOG.error(e)
+    }
+    return openProject(projectFile = projectFile, options = OpenProjectTask {
+      forceOpenInNewFrame = true
+      showWelcomeScreen = false
+      projectWorkspaceId = value.projectWorkspaceId
+      projectFrameTypeId = value.projectFrameTypeId
+      implOptions = OpenProjectImplOptions(recentProjectMetaInfo = value, frameInfo = value.frame)
+    })
+  }
+
+  /**
+   * Opens the most recently active project, then the others one at a time in the service scope.
+   * The next project opens when the previous one finishes scanning and indexing, or after [timeout].
+   * The returned value does not wait for the others.
+   */
+  @VisibleForTesting
+  internal suspend fun reopenSequentially(
+    openPaths: List<Entry<String, RecentProjectMetaInfo>>,
+    timeout: Duration,
+    pollInterval: Duration = 500.milliseconds,
+  ): Boolean {
+    LOG.trace { "reopenSequentially: openPaths=$openPaths timeout=$timeout" }
+
+    val sorted = openPaths.sortedByDescending { it.value.activationTimestamp }
+    val rest = sorted.drop(1)
+    synchronized(stateLock) {
+      pendingReopenPaths.addAll(rest.map { it.key })
+    }
+
+    val first = try {
+      openWithRecentInfoDisabled(sorted.first())
+    }
+    catch (e: Throwable) {
+      rethrowControlFlowException(e)
+      synchronized(stateLock) { pendingReopenPaths.clear() }
+      throw e
+    }
+    first?.let { fireLastProjectsReopenedEvent(it) }
+
+    // The pending set is cleared only when the loop ends. A cancel or an app exit leaves it, so the next start reopens these projects.
+    reopenSequenceJob = coroutineScope.launch {
+      var previous = first
+      for (entry in rest) {
+        previous?.let { awaitProjectReady(it, timeout, pollInterval) }
+        previous = null
+        if (ApplicationManagerEx.getApplicationEx().isExitInProgress) {
+          return@launch
+        }
+
+        try {
+          val path = Path.of(entry.key)
+          if (ProjectManagerEx.getOpenProjects().none { isSameProject(projectFile = path, project = it) }) {
+            previous = openWithRecentInfoDisabled(entry)
+          }
+        }
+        catch (e: Throwable) {
+          rethrowControlFlowException(e)
+          LOG.error("Cannot reopen ${entry.key}", e)
+        }
+        synchronized(stateLock) { pendingReopenPaths.remove(entry.key) }
+      }
+      synchronized(stateLock) { pendingReopenPaths.clear() }
+    }
+    return first != null
+  }
+
+  // The flag stays off during the waits, so a focus change while a project indexes still counts.
+  private suspend fun openWithRecentInfoDisabled(entry: Entry<String, RecentProjectMetaInfo>): Project? {
+    disableUpdatingRecentInfo.set(true)
+    try {
+      return openRecentProject(entry)
+    }
+    finally {
+      disableUpdatingRecentInfo.set(false)
+    }
+  }
+
+  private suspend fun awaitProjectReady(project: Project, timeout: Duration, pollInterval: Duration) {
+    val ready = withTimeoutOrNull(timeout) {
+      // Two ready polls in a row: a dumb task that a background coroutine queues raises the dumb counter a moment later.
+      var readyPolls = 0
+      while (!project.isDisposed && readyPolls < 2) {
+        readyPolls = if (isProjectBusy(project)) 0 else readyPolls + 1
+        delay(pollInterval)
+      }
+      true
+    }
+    if (ready == null) {
+      LOG.info("Project ${project.name} did not finish indexing in $timeout, so the next project opens now")
+    }
+  }
+
+  @VisibleForTesting
+  internal open fun isProjectBusy(project: Project): Boolean {
+    return DumbService.getInstance(project).state.value.isDumb || UnindexedFilesScannerExecutor.isScanningInProgress(project)
   }
 
   override fun suggestNewProjectLocation(): String = ProjectUtil.getBaseDir()
