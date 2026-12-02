@@ -4,6 +4,7 @@
 package com.intellij.ide
 
 import com.intellij.configurationStore.ProjectStorePathManager
+import com.intellij.diagnostic.rethrowControlFlowException
 import com.intellij.ide.RecentProjectsManager.RecentProjectsChange
 import com.intellij.ide.impl.OpenProjectTask
 import com.intellij.ide.impl.ProjectUtil
@@ -26,7 +27,6 @@ import com.intellij.openapi.components.SettingsCategory
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import com.intellij.openapi.components.serviceAsync
-import com.intellij.diagnostic.rethrowControlFlowException
 import com.intellij.openapi.diagnostic.getOrLogException
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.diagnostic.trace
@@ -64,6 +64,7 @@ import com.intellij.platform.eel.provider.getEelDescriptor
 import com.intellij.platform.ide.diagnostic.startUpPerformanceReporter.FUSProjectHotStartUpMeasurer
 import com.intellij.project.ProjectStoreOwner
 import com.intellij.project.stateStore
+import com.intellij.serviceContainer.AlreadyDisposedException
 import com.intellij.util.PathUtilRt
 import com.intellij.util.PlatformUtils
 import com.intellij.util.concurrency.annotations.RequiresBlockingContext
@@ -73,14 +74,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.annotations.ApiStatus.Internal
 import org.jetbrains.annotations.TestOnly
 import org.jetbrains.annotations.VisibleForTesting
@@ -136,7 +137,10 @@ open class RecentProjectsManagerBase(private val coroutineScope: CoroutineScope)
 
   private val disableUpdatingRecentInfo = AtomicBoolean()
 
-  /** Paths that the sequential reopen has not opened yet. Guarded by [stateLock]. They stay `opened`, so the next start reopens them. */
+  /**
+   * Paths that the sequential reopen has not opened yet. Guarded by [stateLock].
+   * [updateLastProjectPath] keeps them `opened`, so the next start reopens them after a quit in the middle of the sequence.
+   */
   private val pendingReopenPaths = HashSet<String>()
 
   @VisibleForTesting
@@ -852,7 +856,7 @@ open class RecentProjectsManagerBase(private val coroutineScope: CoroutineScope)
     return first != null
   }
 
-  // The flag stays off during the waits, so a focus change while a project indexes still counts.
+  // The flag is set only while a project opens, not while the sequence waits, so a focus change during indexing is recorded.
   private suspend fun openWithRecentInfoDisabled(entry: Entry<String, RecentProjectMetaInfo>): Project? {
     disableUpdatingRecentInfo.set(true)
     try {
@@ -865,16 +869,24 @@ open class RecentProjectsManagerBase(private val coroutineScope: CoroutineScope)
 
   private suspend fun awaitProjectReady(project: Project, timeout: Duration, pollInterval: Duration) {
     val ready = withTimeoutOrNull(timeout) {
-      // Two ready polls in a row: a dumb task that a background coroutine queues raises the dumb counter a moment later.
-      var readyPolls = 0
-      while (!project.isDisposed && readyPolls < 2) {
-        readyPolls = if (isProjectBusy(project)) 0 else readyPolls + 1
+      // A new project starts dumb, and its initial dumb task queues the scan before it ends, so the two checks leave no gap.
+      while (!project.isDisposed && isBusyUnlessDisposed(project)) {
         delay(pollInterval)
       }
       true
     }
     if (ready == null) {
       LOG.info("Project ${project.name} did not finish indexing in $timeout, so the next project opens now")
+    }
+  }
+
+  // The project can dispose between the `isDisposed` check and the service lookup. A project that is gone is ready.
+  private fun isBusyUnlessDisposed(project: Project): Boolean {
+    return try {
+      isProjectBusy(project)
+    }
+    catch (_: AlreadyDisposedException) {
+      false
     }
   }
 
