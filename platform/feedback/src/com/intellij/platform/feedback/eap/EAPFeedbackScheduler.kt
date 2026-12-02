@@ -61,6 +61,7 @@ internal class EAPFeedbackScheduler(private val coroutineScope: CoroutineScope) 
 
   private suspend fun schedule() {
     if (!Registry.`is`(eapFeedbackRegistryKey)) return
+    if (!Registry.`is`("platform.feedback", false)) return
 
     val propComponent = PropertiesComponent.getInstance()
 

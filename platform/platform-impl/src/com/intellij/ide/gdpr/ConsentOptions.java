@@ -191,10 +191,6 @@ public final class ConsentOptions implements ModificationTracker {
     return InstanceHolder.ourInstance;
   }
 
-  public static boolean needToShowUsageStatsConsent() {
-    return getInstance().getConsents(condUsageStatsConsent()).getSecond();
-  }
-
   // here we have some well-known consents
   public enum Permission {
     YES, NO, UNDEFINED

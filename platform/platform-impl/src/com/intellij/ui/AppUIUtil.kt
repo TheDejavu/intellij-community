@@ -331,6 +331,8 @@ object AppUIUtil {
       }
     }
     removeTraceConsents(result)
+    // This fork never collects statistics, so the settings page and the dialog do not offer the consent.
+    result.removeIf(ConsentOptions.condUsageStatsConsent())
     if (!options.isEAP || !Registry.`is`("llm.llmc.data.collection.enabled", true)) {
       // IJPL-195651 and IJPL-210395; AI data collection (LLMC) consent should not be present on UI
       // while it's staying a default consent as a part of migration from LLMC to TRACE consent

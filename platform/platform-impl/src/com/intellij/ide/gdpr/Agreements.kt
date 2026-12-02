@@ -11,15 +11,9 @@ import com.intellij.openapi.application.ApplicationNamesInfo
 import com.intellij.openapi.application.ex.ApplicationEx
 import com.intellij.openapi.application.ex.ApplicationManagerEx
 import com.intellij.openapi.application.impl.ApplicationInfoImpl
-import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.ui.DialogWrapper
-import com.intellij.openapi.util.text.HtmlBuilder
-import com.intellij.openapi.util.text.HtmlChunk
-import com.intellij.ui.AppUIUtil
 import org.jetbrains.annotations.ApiStatus
 import org.jetbrains.annotations.VisibleForTesting
-import java.util.Locale
-import java.util.ResourceBundle
 import kotlin.system.exitProcess
 
 fun showEndUserAndDataSharingAgreements(agreement: EndUserAgreement.Document) {
@@ -76,56 +70,6 @@ fun showEndUserAndDataSharingAgreements(agreement: EndUserAgreement.Document) {
       )
     }
   }
-}
-
-@ApiStatus.Internal
-fun showDataSharingAgreement() {
-  showAgreementUi {
-    configureDataSharing(DynamicBundle.getResourceBundle(this::class.java.classLoader, "messages.AgreementsBundle", Locale.getDefault()))
-  }
-}
-
-private fun AgreementUiBuilder.configureDataSharing(bundle: ResourceBundle) {
-  val dataSharingConsent = ConsentOptions.getInstance().getConsents(ConsentOptions.condUsageStatsConsent()).first[0]
-  htmlText = prepareConsentsHtml(dataSharingConsent, bundle).toString()
-  title = bundle.getString("dataSharing.dialog.title")
-  clearBottomPanel()
-  focusToText()
-  acceptButton(
-    text = bundle.getString("dataSharing.dialog.accept"),
-    action = {
-      AppUIUtil.saveConsents(listOf(dataSharingConsent.derive(true)))
-      it.close(DialogWrapper.OK_EXIT_CODE)
-    },
-  )
-  declineButton(
-    text = bundle.getString("dataSharing.dialog.decline"),
-    action = {
-      AppUIUtil.saveConsents(listOf(dataSharingConsent.derive(false)))
-      it.close(DialogWrapper.CANCEL_EXIT_CODE)
-    },
-  )
-}
-
-private fun prepareConsentsHtml(consent: Consent, bundle: ResourceBundle): HtmlChunk {
-  val allProductChunk = if (ConsentOptions.getInstance().isEAP) {
-    HtmlChunk.empty()
-  }
-  else {
-    @Suppress("HardCodedStringLiteral")
-    val hint = bundle.getString("dataSharing.applyToAll.hint").replace("{0}", ApplicationInfoImpl.getShadowInstance().shortCompanyName)
-    HtmlChunk.text(hint).wrapWith("hint").wrapWith("p")
-  }
-  @Suppress("HardCodedStringLiteral")
-  val preferenceHint = bundle.getString("dataSharing.revoke.hint").replace("{0}", ShowSettingsUtil.getSettingsMenuName())
-  val preferenceChunk = HtmlChunk.text(preferenceHint).wrapWith("hint").wrapWith("p")
-  val title = HtmlChunk.text(bundle.getString("dataSharing.consents.title")).wrapWith("h1")
-  return HtmlBuilder()
-    .append(title)
-    .append(HtmlChunk.p().addRaw(consent.text))
-    .append(allProductChunk)
-    .append(preferenceChunk)
-    .wrapWithHtmlBody()
 }
 
 //test.release.agreements property is only for test purposes. To get release dialogs on EAP versions
