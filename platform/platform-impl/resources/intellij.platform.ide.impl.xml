@@ -581,7 +581,7 @@
     />
     <registryKey
       key="ea.auto.report.allowed"
-      defaultValue="true"
+      defaultValue="false"
       description="Makes the automatic error reporting feature visible in UI and available to enable/disable"
       restartRequired="true"/>
     <registryKey

@@ -40,11 +40,7 @@
     <notificationGroup displayType="STICKY_BALLOON" id="STICKY:Feedback In IDE" bundle="messages.CommonFeedbackMessagesBundle"
                        key="notification.group.feedback.sticky"/>
 
-    <typedHandler implementation="com.intellij.platform.feedback.impl.track.EditorInputEventTracker"/>
-    <editorFactoryMouseListener implementation="com.intellij.platform.feedback.impl.track.EditorInputEventTracker"/>
-    <editorFactoryMouseMotionListener implementation="com.intellij.platform.feedback.impl.track.EditorInputEventTracker"/>
-
-    <registryKey key="platform.feedback" defaultValue="true" description="Enable to collect user feedback"/>
+    <registryKey key="platform.feedback" defaultValue="false" description="Enable to collect user feedback"/>
     <registryKey key="platform.feedback.time.to.show.notification" defaultValue="600"
                  description="Explicitly sets the number of seconds until the feedback notification is displayed."/>
     <registryKey key="platform.feedback.ignore.common.conditions.for.all.surveys" defaultValue="false"

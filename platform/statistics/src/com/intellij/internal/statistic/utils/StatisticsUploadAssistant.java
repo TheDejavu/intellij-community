@@ -2,7 +2,6 @@
 package com.intellij.internal.statistic.utils;
 
 import com.intellij.ide.ConsentOptionsProvider;
-import com.intellij.idea.AppMode;
 import com.intellij.internal.statistic.eventLog.EventLogInternalApplicationInfo;
 import com.intellij.internal.statistic.eventLog.ExternalEventLogSettings;
 import com.intellij.internal.statistic.eventLog.StatisticsEventLogProviderUtil;
@@ -20,8 +19,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.BooleanSupplier;
 
 public final class StatisticsUploadAssistant {
-  private static final String IDEA_HEADLESS_ENABLE_STATISTICS = "idea.headless.enable.statistics";
-  private static final String IDEA_TEAMCITY_ENABLE_STATISTICS = "idea.teamcity.enable.statistics";
   private static final String IDEA_SUPPRESS_REPORT_STATISTICS = "idea.suppress.statistics.report";
   private static final String ENABLE_LOCAL_STATISTICS_WITHOUT_REPORT = "idea.local.statistics.without.report";
   private static final String USE_TEST_STATISTICS_SEND_ENDPOINT = "idea.use.test.statistics.send.endpoint";
@@ -30,31 +27,13 @@ public final class StatisticsUploadAssistant {
 
   private StatisticsUploadAssistant() {}
 
+  // This fork never sends or collects statistics: every recorder routes through these two checks.
   public static boolean isSendAllowed() {
     return isSendAllowed(StatisticsUploadAssistant::isAllowedByUserConsent);
   }
 
   public static boolean isSendAllowed(@NotNull BooleanSupplier isAllowedByUserConsent) {
-    if (isSuppressStatisticsReport() || isLocalStatisticsWithoutReport()) {
-      return false;
-    }
-
-    if (ApplicationManager.getApplication().isHeadlessEnvironment()) {
-      if (isHeadlessStatisticsEnabled()) {
-        return true;
-      }
-      if (!AppMode.isStatisticsAllowedByStarter()) {
-        return false;
-      }
-    }
-
-    // Prohibit sending statistics if the client is running on TC. TC can collect statistics but not send.
-    // Allow sending from TC if the "idea.teamcity.enable.statistics" property exists.
-    if (isTeamcityDetected()) {
-      return isTeamcityStatisticsEnabled();
-    }
-
-    return isAllowedByUserConsent.getAsBoolean();
+    return false;
   }
 
   public static boolean isCollectAllowed() {
@@ -62,20 +41,6 @@ public final class StatisticsUploadAssistant {
   }
 
   public static boolean isCollectAllowed(@NotNull BooleanSupplier isAllowedByUserConsent) {
-    if (ApplicationManager.getApplication().isHeadlessEnvironment()) {
-      if (isHeadlessStatisticsEnabled()) {
-        return true;
-      }
-      if (!AppMode.isStatisticsAllowedByStarter()) {
-        return false;
-      }
-    }
-
-    if (!isDisableCollectStatistics() && !isCollectionForceDisabled()) {
-      if (isAllowedByUserConsent.getAsBoolean() || isLocalStatisticsWithoutReport()) {
-        return true;
-      }
-    }
     return false;
   }
 
@@ -109,14 +74,6 @@ public final class StatisticsUploadAssistant {
   public static @NlsContexts.DetailedDescription @Nullable String getConsentWarning() {
     ExternalEventLogSettings externalEventLogSettings = StatisticsEventLogProviderUtil.getExternalEventLogSettings();
     return externalEventLogSettings == null ? null : externalEventLogSettings.getConsentWarning();
-  }
-
-  private static boolean isHeadlessStatisticsEnabled() {
-    return Boolean.getBoolean(IDEA_HEADLESS_ENABLE_STATISTICS);
-  }
-
-  private static boolean isTeamcityStatisticsEnabled() {
-    return Boolean.getBoolean(IDEA_TEAMCITY_ENABLE_STATISTICS);
   }
 
   public static boolean isTestStatisticsEnabled() {

@@ -49,7 +49,7 @@ internal class StatisticsJobsScheduler : ApplicationActivity {
             launch {
               launchStatisticsSendJob(extension, this)
 
-              if (extension.isLoggingEnabled()) {
+              if (extension.isSendEnabled()) {
                 launchValidationRulesUpdate(extension)
               }
             }
@@ -121,7 +121,8 @@ private suspend fun runValidationRulesUpdate() {
 }
 
 private fun launchValidationRulesUpdate(provider: StatisticsEventLoggerProvider) {
-  if (provider.isLoggingEnabled()) {
+  // Gate on send, not on logging: an always-active recorder (ML) logs without recording, and must not download the config.
+  if (provider.isSendEnabled()) {
     // Remote-config + metadata refresh loops. The SDK option/metadata message handlers are wired when the
     // FusClient is built (see FusComponentProvider.createFusComponents), not here.
     IntellijSensitiveDataValidator.getInstance(provider.recorderId).fusClient?.scheduleMetadataUpdate()
@@ -131,7 +132,7 @@ private fun launchValidationRulesUpdate(provider: StatisticsEventLoggerProvider)
 fun updateValidationRules(): Unit = runBlockingCancellable {
   val providers = getEventLogProviders()
   for (provider in providers) {
-    if (provider.isLoggingEnabled()) {
+    if (provider.isSendEnabled()) {
       IntellijSensitiveDataValidator.getInstance(provider.recorderId).update()
     }
   }
