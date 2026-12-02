@@ -304,7 +304,7 @@ final class UpdateSettingsEntryPointActionProvider implements ActionProvider {
 
         @Override
         protected @NotNull ReloadResult compute(@NotNull ProgressIndicator indicator) {
-          PlatformUpdates platformUpdates = UpdateChecker.getPlatformUpdates(UpdateSettings.getInstance(), indicator);
+          PlatformUpdates platformUpdates = UpdateChecker.getPlatformUpdates(UpdateSettings.getInstance(), indicator, true);
           PlatformUpdateDecision decision = MigrationOfferKt.decidePlatformUpdate(platformUpdates, true, false, getMigrationStatus());
           PlatformUpdates.Loaded announced = decision.getAnnounced();
           PluginUpdatesModel pluginResults = announced != null ? getInternalPluginUpdates(announced, indicator) : null;
